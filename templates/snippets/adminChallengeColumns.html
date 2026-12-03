@@ -1,0 +1,25 @@
+{# Cells added to the admin challenge list (admin.challenges_listing) via LuaUtils.extend_page #}
+
+{% macro author_header() -%}
+<th class="sort-col"><b>Author</b></th>
+{%- endmacro %}
+
+{% macro author_cell(info) -%}
+<td>{{ info.author }}</td>
+{%- endmacro %}
+
+{% macro created_header() -%}
+<th class="sort-col text-center"><b>Created On</b></th>
+{%- endmacro %}
+
+{% macro created_cell(info) -%}
+<td class="text-center">{{ info.creation }}</td>
+{%- endmacro %}
+
+{% macro changed_header() -%}
+<th class="sort-col text-center"><b>Last Changed</b></th>
+{%- endmacro %}
+
+{% macro changed_cell(info) -%}
+<td class="text-center">{{ info.lastChanged }}</td>
+{%- endmacro %}

@@ -66,15 +66,7 @@ def owned_by_user(f):
     """
     @functools.wraps(f)
     def is_owned_wrapper(*args, **kwargs):
-        user = get_current_user()
-        owned = (
-            user is not None
-            and UserChallenges.query.filter_by(
-                challenge=kwargs.get("challenge_id"), user=user.id
-            ).first()
-            is not None
-        )
-        if owned or is_admin():
+        if user_owns_challenge(kwargs.get("challenge_id")):
             return f(*args, **kwargs)
         else:
             if request.content_type == "application/json":
@@ -100,77 +92,6 @@ def getAllUserChallenges(q,field):
         challenge_ids.append(chal[0])        
     challenges = Challenges.query.filter(Challenges.id.in_(challenge_ids)).all()
     return challenges
-
-_columns_ensured = False
-
-
-def _ensure_userchallenge_columns():
-    global _columns_ensured
-    if _columns_ensured:
-        return
-    table = UserChallenges.__table__
-    inspector = inspect(db.engine)
-    existing_columns = {column["name"] for column in inspector.get_columns(table.name)}
-    identifier_preparer = db.engine.dialect.identifier_preparer
-    table_name = identifier_preparer.quote(table.name)
-    for column_name in ("date", "changed"):
-        if column_name not in existing_columns:
-            column = table.columns[column_name]
-            quoted_column = identifier_preparer.quote(column.name)
-            column_type = column.type.compile(dialect=db.engine.dialect)
-            db.session.execute(
-                f"ALTER TABLE {table_name} ADD COLUMN {quoted_column} {column_type}"
-            )
-    db.session.commit()
-    _columns_ensured = True
-
-
-def getChallengeInfos(challenge_ids):
-    """Return all owners and date metadata for the requested challenges."""
-    from CTFd.models import Users
-
-    challenge_ids = list(dict.fromkeys(challenge_ids))
-    if not challenge_ids:
-        return {}
-
-    _ensure_userchallenge_columns()
-    links = (
-        db.session.query(
-            UserChallenges.challenge,
-            Users.name,
-            UserChallenges.date,
-            UserChallenges.changed,
-        )
-        .outerjoin(Users, Users.id == UserChallenges.user)
-        .filter(UserChallenges.challenge.in_(challenge_ids))
-        .all()
-    )
-    found = {}
-    for challenge_id, name, date, changed in links:
-        info = found.setdefault(
-            challenge_id, {"authors": set(), "dates": [], "changes": []}
-        )
-        if name is not None:
-            info["authors"].add(name)
-        if date is not None:
-            info["dates"].append(date)
-        if changed is not None:
-            info["changes"].append(changed)
-
-    infos = {}
-    for challenge_id in challenge_ids:
-        info = found.get(challenge_id)
-        authors = sorted(info["authors"]) if info else []
-        dates = info["dates"] if info else []
-        changes = info["changes"] if info else []
-        creation = min(dates) if dates else "no date saved"
-        infos[challenge_id] = {
-            "author": ", ".join(authors) if authors else "system-created",
-            "creation": creation,
-            "lastChanged": max(changes) if changes else creation,
-        }
-    return infos
-
 
 def setLastChanged(id):
     _ensure_userchallenge_columns()
@@ -208,3 +129,146 @@ def ReadOnly(f):
                     "errors": "Read Only Upload Forbidden",
                 }, 200
     return is_owned_wrapper
+
+def user_owns_challenge(challenge_id):
+    """
+    Returns True if the current user created the given challenge (or is an admin)
+    """
+    if is_admin():
+        return True
+    user = get_current_user()
+    if user is None or challenge_id is None:
+        return False
+    try:
+        challenge_id = int(challenge_id)
+    except (TypeError, ValueError):
+        return False
+    link = UserChallenges.query.filter_by(challenge=challenge_id, user=user.id).first()
+    return link is not None
+
+
+def require_challenge_owner(challenge_id):
+    """
+    Aborts with 403 unless the current user created the challenge (or is an admin)
+    """
+    if not user_owns_challenge(challenge_id):
+        abort(403)
+
+
+def challenge_id_from(data):
+    """
+    Returns the challenge id referenced by a request body, accepting both of the
+    keys CTFd uses ("challenge_id" and "challenge")
+    """
+    if not data:
+        return None
+    value = data.get("challenge_id")
+    if value is None:
+        value = data.get("challenge")
+    return value
+
+
+def require_body_challenge_owner(data):
+    """
+    For updates: if the request body (re)targets a challenge, the user must own it
+    """
+    if data and ("challenge_id" in data or "challenge" in data):
+        require_challenge_owner(challenge_id_from(data))
+
+
+def user_owns_file(file_id):
+    """
+    A user owns a file if they uploaded it, or if it is attached to one of their
+    challenges or to the solution of one of their challenges
+    """
+    from CTFd.models import Files, Solutions
+
+    if is_admin():
+        return True
+    user = get_current_user()
+    if user is None:
+        return False
+    if UserFiles.query.filter_by(user_id=user.id, file_id=file_id).first():
+        return True
+    f = Files.query.filter_by(id=file_id).first()
+    if f is None:
+        return False
+    if f.type == "challenge":
+        return user_owns_challenge(getattr(f, "challenge_id", None))
+    if f.type == "solution":
+        solution = Solutions.query.filter_by(
+            id=getattr(f, "solution_id", None)
+        ).first()
+        return solution is not None and user_owns_challenge(solution.challenge_id)
+    return False
+
+
+_columns_ensured = False
+
+
+def _ensure_userchallenge_columns():
+    """Adds the date/changed columns on old databases (once per process)"""
+    global _columns_ensured
+    if _columns_ensured:
+        return
+    table = UserChallenges.__table__
+    inspector = inspect(db.engine)
+    existing_columns = {column["name"] for column in inspector.get_columns(table.name)}
+    identifier_preparer = db.engine.dialect.identifier_preparer
+    table_name = identifier_preparer.quote(table.name)
+    for column_name in ("date", "changed"):
+        if column_name not in existing_columns:
+            column = table.columns[column_name]
+            quoted_column = identifier_preparer.quote(column.name)
+            column_type = column.type.compile(dialect=db.engine.dialect)
+            db.session.execute(
+                f"ALTER TABLE {table_name} ADD COLUMN {quoted_column} {column_type}"
+            )
+    db.session.commit()
+    _columns_ensured = True
+
+
+def getChallengeInfos(challenge_ids):
+    """
+    Authors, creation date and last change for many challenges in one query.
+    """
+    from CTFd.models import Users
+
+    challenge_ids = list(dict.fromkeys(challenge_ids))
+    if not challenge_ids:
+        return {}
+
+    _ensure_userchallenge_columns()
+    links = (
+        db.session.query(
+            UserChallenges.challenge, Users.name, UserChallenges.date, UserChallenges.changed
+        )
+        .outerjoin(Users, Users.id == UserChallenges.user)
+        .filter(UserChallenges.challenge.in_(list(challenge_ids)))
+        .all()
+    )
+    found = {}
+    for challenge_id, name, date, changed in links:
+        info = found.setdefault(
+            challenge_id, {"authors": set(), "dates": [], "changes": []}
+        )
+        if name is not None:
+            info["authors"].add(name)
+        if date is not None:
+            info["dates"].append(date)
+        if changed is not None:
+            info["changes"].append(changed)
+
+    infos = {}
+    for challenge_id in challenge_ids:
+        info = found.get(challenge_id)
+        authors = sorted(info["authors"]) if info else []
+        dates = info["dates"] if info else []
+        changes = info["changes"] if info else []
+        creation = min(dates) if dates else "no date saved"
+        infos[challenge_id] = {
+            "author": ", ".join(authors) if authors else "system-created",
+            "creation": creation,
+            "lastChanged": max(changes) if changes else creation,
+        }
+    return infos
