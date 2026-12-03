@@ -22,10 +22,8 @@ from CTFd.plugins.userchallenge.api_calls import (
 )
 from CTFd.plugins.userchallenge.utils import (
     UserChallenges,
+    getChallengeInfos,
     getAllUserChallenges,
-    getCreationDate,
-    getLastChanged,
-    getUserForChallenge,
     isReadOnly,
     owned_by_user,
     showLink,
@@ -132,15 +130,14 @@ def load(app):
         challenges_pre = query.all()
         total = query.count()
 
+        infos = getChallengeInfos([challenge.id for challenge in challenges_pre])
         challenges = []
-        for n in challenges_pre:
-            author = getUserForChallenge(n.id)
-            date = getCreationDate(n.id)
-            lchange = getLastChanged(n.id)
-            setattr(n,'author',author)
-            setattr(n,'creation',date)
-            setattr(n,'lastChanged',lchange)
-            challenges.append(n)
+        for challenge in challenges_pre:
+            info = infos[challenge.id]
+            setattr(challenge, "author", info["author"])
+            setattr(challenge, "creation", info["creation"])
+            setattr(challenge, "lastChanged", info["lastChanged"])
+            challenges.append(challenge)
             
         if res[0]:
             return merge_text(

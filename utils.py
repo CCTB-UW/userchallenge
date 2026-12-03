@@ -2,10 +2,11 @@ import datetime
 import functools
 
 from flask import abort, redirect, request, url_for
+from sqlalchemy import inspect
 
 from CTFd.models import Challenges, db
 from CTFd.utils import get_config
-from CTFd.utils.user import get_current_user, get_user_attrs, is_admin
+from CTFd.utils.user import get_current_user, is_admin
 
 
 class UserChallenges(db.Model):
@@ -65,9 +66,15 @@ def owned_by_user(f):
     """
     @functools.wraps(f)
     def is_owned_wrapper(*args, **kwargs):
-        user = db.session.query(UserChallenges.user).filter(UserChallenges.challenge == kwargs.get("challenge_id")).first()
-        db.session.commit()
-        if (user and get_current_user() and user[0] == get_current_user().id) or is_admin():
+        user = get_current_user()
+        owned = (
+            user is not None
+            and UserChallenges.query.filter_by(
+                challenge=kwargs.get("challenge_id"), user=user.id
+            ).first()
+            is not None
+        )
+        if owned or is_admin():
             return f(*args, **kwargs)
         else:
             if request.content_type == "application/json":
@@ -94,38 +101,83 @@ def getAllUserChallenges(q,field):
     challenges = Challenges.query.filter(Challenges.id.in_(challenge_ids)).all()
     return challenges
 
-def getUserForChallenge(id):
-    query = db.session.query(UserChallenges.user).filter(getattr(UserChallenges,'challenge').like(id)).first()
-    return 'system-created' if query == None else get_user_attrs(query[0]).name
+_columns_ensured = False
 
-def getCreationDate(id):
-    db.session.execute('alter Table UserChallenges add column if not exists date datetime')
-    query = db.session.query(UserChallenges.date).filter(getattr(UserChallenges,'challenge').like(id)).first()
+
+def _ensure_userchallenge_columns():
+    global _columns_ensured
+    if _columns_ensured:
+        return
+    table = UserChallenges.__table__
+    inspector = inspect(db.engine)
+    existing_columns = {column["name"] for column in inspector.get_columns(table.name)}
+    identifier_preparer = db.engine.dialect.identifier_preparer
+    table_name = identifier_preparer.quote(table.name)
+    for column_name in ("date", "changed"):
+        if column_name not in existing_columns:
+            column = table.columns[column_name]
+            quoted_column = identifier_preparer.quote(column.name)
+            column_type = column.type.compile(dialect=db.engine.dialect)
+            db.session.execute(
+                f"ALTER TABLE {table_name} ADD COLUMN {quoted_column} {column_type}"
+            )
     db.session.commit()
-    if(query == None):
-        return "no date saved"
-    elif (query[0]== None):
-        return "no date saved"
-    else:
-        return query[0]
-    
-def getLastChanged(id):
-    db.session.execute('alter Table UserChallenges add column if not exists changed datetime')
-    query = db.session.query(UserChallenges.changed).filter(getattr(UserChallenges,'challenge').like(id)).first()
-    db.session.commit()
-    if(query == None):
-        return getCreationDate(id)
-    elif(query[0] == None):
-        return getCreationDate(id)
-    else:
-        return query[0]
-   
+    _columns_ensured = True
+
+
+def getChallengeInfos(challenge_ids):
+    """Return all owners and date metadata for the requested challenges."""
+    from CTFd.models import Users
+
+    challenge_ids = list(dict.fromkeys(challenge_ids))
+    if not challenge_ids:
+        return {}
+
+    _ensure_userchallenge_columns()
+    links = (
+        db.session.query(
+            UserChallenges.challenge,
+            Users.name,
+            UserChallenges.date,
+            UserChallenges.changed,
+        )
+        .outerjoin(Users, Users.id == UserChallenges.user)
+        .filter(UserChallenges.challenge.in_(challenge_ids))
+        .all()
+    )
+    found = {}
+    for challenge_id, name, date, changed in links:
+        info = found.setdefault(
+            challenge_id, {"authors": set(), "dates": [], "changes": []}
+        )
+        if name is not None:
+            info["authors"].add(name)
+        if date is not None:
+            info["dates"].append(date)
+        if changed is not None:
+            info["changes"].append(changed)
+
+    infos = {}
+    for challenge_id in challenge_ids:
+        info = found.get(challenge_id)
+        authors = sorted(info["authors"]) if info else []
+        dates = info["dates"] if info else []
+        changes = info["changes"] if info else []
+        creation = min(dates) if dates else "no date saved"
+        infos[challenge_id] = {
+            "author": ", ".join(authors) if authors else "system-created",
+            "creation": creation,
+            "lastChanged": max(changes) if changes else creation,
+        }
+    return infos
+
+
 def setLastChanged(id):
-    db.session.execute('alter Table UserChallenges add column if not exists changed datetime')
-    time = datetime.datetime.utcnow()
-    query = db.session.query(UserChallenges).filter(getattr(UserChallenges,'challenge').like(id)).first()
-    if(query != None):
-        setattr(query,'changed',time)
+    _ensure_userchallenge_columns()
+    db.session.query(UserChallenges).filter_by(challenge=id).update(
+        {UserChallenges.changed: datetime.datetime.utcnow()},
+        synchronize_session=False,
+    )
     db.session.commit()
 
 def isReadOnly():
