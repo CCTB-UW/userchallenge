@@ -1,0 +1,9 @@
+{# Added to the user's own page (users.private) via LuaUtils.extend_page #}
+
+{% macro my_challenges_link() -%}
+<div class="pt-3">
+  <a href="{{ url_for('view_challenges') }}">
+    {% trans %}my_challenges{% endtrans %}
+  </a>
+</div>
+{%- endmacro %}

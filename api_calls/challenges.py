@@ -5,7 +5,7 @@ from sqlalchemy.sql import and_
 
 from CTFd.cache import clear_challenges, clear_standings
 from CTFd.exceptions.challenges import ChallengeUpdateException
-from CTFd.models import Challenges, Hints, HintUnlocks, Solves, Submissions, db
+from CTFd.models import Challenges, Hints, HintUnlocks, Solves, Submissions, Users, db
 from CTFd.plugins.challenges import get_chal_class
 from CTFd.plugins.userchallenge.utils import (
     ReadOnly,
@@ -154,6 +154,17 @@ def load(app):
     @ReadOnly
     def idchallpatch(challenge_id):
         data = request.get_json()
+        # Not a challenge column: pop it from the cached JSON so the schema and
+        # challenge_class.update() (which re-reads request.get_json()) never see it
+        add_ids = data.pop("users", None)
+        remove_ids = data.pop("removed_users", None)
+        if (add_ids is not None or remove_ids is not None) and not is_admin():
+            abort(403)
+        try:
+            add_ids = {int(i) for i in add_ids or []}
+            remove_ids = {int(i) for i in remove_ids or []} - add_ids
+        except (TypeError, ValueError):
+            return {"success": False, "errors": {"users": ["Invalid user id"]}}, 400
 
         # Load data through schema for validation but not for insertion
         schema = ChallengeSchema()
@@ -168,6 +179,16 @@ def load(app):
         except ChallengeUpdateException as e:
             return {"success": False, "errors": {"": [str(e)]}}, 500
         response = challenge_class.read(challenge)
+
+        if remove_ids:
+            UserChallenges.query.filter(
+                UserChallenges.challenge == challenge.id,
+                UserChallenges.user.in_(remove_ids),
+            ).delete(synchronize_session=False)
+            db.session.commit()
+        if add_ids:
+            for (user_id,) in db.session.query(Users.id).filter(Users.id.in_(add_ids)):
+                add_User_Link(challenge.id, user_id)
 
         setLastChanged(challenge_id)
 

@@ -1,3 +1,5 @@
+import json
+
 from flask import (
     Blueprint,
     abort,
@@ -13,8 +15,7 @@ from CTFd.plugins.LuaUtils import (
     ConfigPanel,
     _LuaAsset,
     extend_page,
-    merge_text,
-    run_after_route,
+    insert,
     run_before_route,
     table_column,
     toggle_config,
@@ -41,11 +42,9 @@ from CTFd.plugins.userchallenge.utils import (
     showLink,
     userChallenge_allowed,
 )
-from CTFd.utils import config
 from CTFd.utils.config import get_config
-from CTFd.utils.decorators import admins_only, authed_only
-from CTFd.utils.helpers import get_errors, get_infos
-from CTFd.utils.user import get_current_user, is_admin
+from CTFd.utils.decorators import admins_only
+from CTFd.utils.user import is_admin
 
 userChallenge = Blueprint(
     "userchallenge", __name__, template_folder="templates", static_folder="staticAssets"
@@ -66,28 +65,19 @@ def load(app):
         db.session.add(conf)
         db.session.commit()
 
-    @authed_only
-    def Challenge_user(res):
-        infos = get_infos()
-        errors = get_errors()
+    # "my challenges" link under the name on the user's own page
+    def my_challenges_link(_element):
+        if is_admin() or not showLink():
+            return None
+        return get_template_attribute(
+            "snippets/userChallengeUserPage.html", "my_challenges_link"
+        )()
 
-        user = get_current_user()
-
-        if config.is_scoreboard_frozen():
-            infos.append("Scoreboard has been frozen")
-
-        return merge_text(
-            res[0],
-            render_template(
-                "newUserPage.html",
-                user=user,
-                account=user.account,
-                infos=infos,
-                errors=errors,
-            ),
-        )
-
-    run_after_route(app, "users.private", Challenge_user)
+    extend_page(
+        app,
+        "users.private",
+        [insert("after", ".jumbotron .container > h1", my_challenges_link)],
+    )
 
     # config page admins
     @app.route("/admin/userChallenge")
@@ -124,13 +114,18 @@ def load(app):
             )
         )
 
-        return render_template("notificationConfig.html", configs=configs)
+        return render_template("userConfig.html", configs=configs)
 
     # add author, creation date and last change to the admin challenge list
     def admin_challenge_columns(soup):
         boxes = soup.select("#challenges tbody input[data-challenge-id]")
         infos = getChallengeInfos([int(box["data-challenge-id"]) for box in boxes])
-        unknown = {"author": "", "creation": "", "lastChanged": ""}
+        unknown = {"author": "", "creation": "", "lastChanged": "", "users": []}
+
+        # current assignees, read by the bulk edit dialog (adminChallenges.js)
+        for box in boxes:
+            info = infos.get(int(box["data-challenge-id"]), unknown)
+            box["data-users"] = json.dumps(info["users"])
 
         def macro(name):
             return get_template_attribute("snippets/adminChallengeColumns.html", name)
@@ -149,7 +144,42 @@ def load(app):
         ):
             operation(soup)
 
-    extend_page(app, "admin.challenges_listing", [admin_challenge_columns])
+    # swap the core page entry (only bulk edit/delete) for ours; the admin
+    admin_challenges_js = insert(
+        "replace",
+        'script[src*="pages/challenges-"]',
+        lambda _el: _LuaAsset("userchallenge").js("assets/js/adminChallenges.js"),
+    )
+
+    extend_page(
+        app,
+        "admin.challenges_listing",
+        [admin_challenge_columns, admin_challenges_js],
+    )
+
+    # "manage challenge authors" button on the admin challenge detail page
+    def admin_authors_button(_element):
+        challenge_id = request.view_args["challenge_id"]
+        users = getChallengeInfos([challenge_id])[challenge_id]["users"]
+        button = get_template_attribute(
+            "snippets/adminChallengeDetail.html", "authors_button"
+        )
+        return button(challenge_id, users)
+
+    extend_page(
+        app,
+        "admin.challenges_detail",
+        [
+            insert("before", ".jumbotron a.delete-challenge", admin_authors_button),
+            insert(
+                "after",
+                'script[src*="pages/challenge-"]',
+                lambda _el: _LuaAsset("userchallenge").js(
+                    "assets/js/adminChallengeAuthors.js"
+                ),
+            ),
+        ],
+    )
 
     
     def delete_user(user_id):

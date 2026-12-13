@@ -1,8 +1,19 @@
-import "./main";
-import CTFd from "./compat/CTFd";
 import $ from "jquery";
-import "./compat/json";
+import CTFd from "./compat/CTFd";
 import { ezAlert, ezQuery } from "./compat/ezq";
+import "./compat/json";
+import {
+  assignmentChanges,
+  createUserTagInput,
+  initialUsers,
+  loadUsersInto,
+  reloadWhenDone,
+  removeOnClose,
+} from "./userTagInput";
+
+// The admin page already runs the core bootstrap; this bundle has its own
+// CTFd instance and only needs its config (urlRoot, csrfNonce).
+CTFd.init(window.init);
 
 function deleteSelectedChallenges(_event) {
   let challengeIDs = $("input[data-challenge-id]:checked").map(function () {
@@ -10,7 +21,7 @@ function deleteSelectedChallenges(_event) {
   });
   let target = challengeIDs.length === 1 ? "challenge" : "challenges";
 
-  ezQuery({
+  const modal = ezQuery({
     title: "Delete Challenges",
     body: `Are you sure you want to delete ${challengeIDs.length} ${target}?`,
     success: function () {
@@ -22,21 +33,30 @@ function deleteSelectedChallenges(_event) {
           }),
         );
       }
-      Promise.all(reqs).then((_responses) => {
-        window.location.reload();
-      });
+      reloadWhenDone(reqs);
     },
   });
+  removeOnClose(modal);
 }
 
 function bulkEditChallenges(_event) {
-  let challengeIDs = $("input[data-challenge-id]:checked").map(function () {
+  const checked = $("input[data-challenge-id]:checked");
+  let challengeIDs = checked.map(function () {
     return $(this).data("challenge-id");
   });
+  let solutionIDs = checked.map(function () {
+    return $(this).data("solution-id");
+  });
 
-  ezAlert({
-    title: "Edit Challenges",
-    body: $(`
+  // Users already linked to any of the selected challenges
+  const initial_users = initialUsers(checked);
+
+  var list_users = [];
+  var assigned_users = [...initial_users.keys()].sort();
+
+  loadUsersInto(list_users);
+
+  const body = $(`
     <form id="challenges-bulk-edit">
       <div class="form-group">
         <label>Category</label>
@@ -54,25 +74,68 @@ function bulkEditChallenges(_event) {
           <option value="hidden">Hidden</option>
         </select>
       </div>
+      <div class="form-group">
+        <label>Solution</label>
+        <select name="solution" data-initial="">
+          <option value="">--</option>
+          <option value="visible">Visible</option>
+          <option value="hidden">Hidden</option>
+          <option value="solved">Solved</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Assigned users</label>
+        <div id="challenges-bulk-edit-users"></div>
+      </div>
     </form>
-    `),
+  `);
+  createUserTagInput(
+    body.find("#challenges-bulk-edit-users"),
+    list_users,
+    assigned_users,
+  );
+
+  const modal = ezAlert({
+    title: "Edit Challenges",
+    body: body,
     button: "Submit",
     success: function () {
-      let data = $("#challenges-bulk-edit").serializeJSON(true);
+      // this dialog's form, not an earlier one with the same id
+      let data = body.serializeJSON(true);
+      // solutions are separate objects, updated through their own endpoint
+      const solution_data = { state: data.solution };
+      delete data["solution"];
+      Object.assign(
+        data,
+        assignmentChanges(list_users, initial_users, assigned_users),
+      );
       const reqs = [];
-      for (var chalID of challengeIDs) {
-        reqs.push(
-          CTFd.fetch(`/api/v1/challenges/${chalID}`, {
-            method: "PATCH",
-            body: JSON.stringify(data),
-          }),
-        );
+      if (Object.keys(data).length) {
+        for (var chalID of challengeIDs) {
+          reqs.push(
+            CTFd.fetch(`/userchallenge/api/challenges/${chalID}`, {
+              method: "PATCH",
+              body: JSON.stringify(data),
+            }),
+          );
+        }
       }
-      Promise.all(reqs).then((_responses) => {
-        window.location.reload();
-      });
+      if (solution_data.state) {
+        for (var solID of solutionIDs) {
+          if (solID) {
+            reqs.push(
+              CTFd.fetch(`/api/v1/solutions/${solID}`, {
+                method: "PATCH",
+                body: JSON.stringify(solution_data),
+              }),
+            );
+          }
+        }
+      }
+      reloadWhenDone(reqs);
     },
   });
+  removeOnClose(modal);
 }
 
 $(() => {

@@ -1,113 +1,121 @@
 {
-  "_HintEditForm-CjvcUQOI.js": {
-    "file": "assets/HintEditForm-CjvcUQOI.js",
-    "name": "HintEditForm",
+  "_CTFd-CjgKpyhN.js": {
+    "file": "assets/CTFd-CjgKpyhN.js",
+    "name": "CTFd",
     "imports": [
-      "_jquery-D360CzOP.js",
-      "assets/js/main.js"
-    ],
-    "css": [
-      "assets/HintEditForm-D18HLkQY.css"
+      "_jquery-DDmc7zOD.js"
     ]
   },
-  "_HintEditForm-D18HLkQY.css": {
-    "file": "assets/HintEditForm-D18HLkQY.css",
-    "src": "_HintEditForm-D18HLkQY.css"
+  "_RatingsViewer-D18HLkQY.css": {
+    "file": "assets/RatingsViewer-D18HLkQY.css",
+    "src": "_RatingsViewer-D18HLkQY.css"
   },
-  "_RatingsViewer-BuRNTrOo.js": {
-    "file": "assets/RatingsViewer-BuRNTrOo.js",
+  "_RatingsViewer-_Lm-3oMX.js": {
+    "file": "assets/RatingsViewer-_Lm-3oMX.js",
     "name": "RatingsViewer",
     "imports": [
-      "assets/js/main.js"
-    ]
-  },
-  "_TopicsList-B3q4XnI1.js": {
-    "file": "assets/TopicsList-B3q4XnI1.js",
-    "name": "TopicsList",
-    "imports": [
+      "_jquery-DDmc7zOD.js",
+      "_CTFd-CjgKpyhN.js",
       "assets/js/main.js",
-      "_jquery-D360CzOP.js",
-      "_HintEditForm-CjvcUQOI.js"
+      "_json-Cno3uTaJ.js"
     ],
     "css": [
-      "assets/TopicsList-Bb4uI3SZ.css"
+      "assets/RatingsViewer-D18HLkQY.css"
     ]
-  },
-  "_TopicsList-Bb4uI3SZ.css": {
-    "file": "assets/TopicsList-Bb4uI3SZ.css",
-    "src": "_TopicsList-Bb4uI3SZ.css"
   },
   "_echarts-l0sNRNKZ.js": {
     "file": "assets/echarts-l0sNRNKZ.js",
     "name": "echarts"
   },
-  "_jquery-D360CzOP.js": {
-    "file": "assets/jquery-D360CzOP.js",
+  "_jquery-DDmc7zOD.js": {
+    "file": "assets/jquery-DDmc7zOD.js",
     "name": "jquery"
   },
-  "assets/js/adminChallenge.js": {
-    "file": "assets/js/adminChallenge-iIIpE_IM.js",
-    "name": "js/adminChallenge",
-    "src": "assets/js/adminChallenge.js",
+  "_json-Cno3uTaJ.js": {
+    "file": "assets/json-Cno3uTaJ.js",
+    "name": "json",
+    "imports": [
+      "_jquery-DDmc7zOD.js"
+    ]
+  },
+  "_userTagInput-B9q_ZI9b.js": {
+    "file": "assets/userTagInput-B9q_ZI9b.js",
+    "name": "userTagInput",
+    "imports": [
+      "_jquery-DDmc7zOD.js",
+      "_CTFd-CjgKpyhN.js"
+    ]
+  },
+  "assets/js/adminChallengeAuthors.js": {
+    "file": "assets/js/adminChallengeAuthors-CaUk9uq8.js",
+    "name": "js/adminChallengeAuthors",
+    "src": "assets/js/adminChallengeAuthors.js",
     "isEntry": true,
     "imports": [
-      "assets/js/main.js",
-      "_HintEditForm-CjvcUQOI.js",
-      "_jquery-D360CzOP.js",
-      "_TopicsList-B3q4XnI1.js"
+      "_jquery-DDmc7zOD.js",
+      "_CTFd-CjgKpyhN.js",
+      "_userTagInput-B9q_ZI9b.js"
     ]
   },
   "assets/js/adminChallenges.js": {
-    "file": "assets/js/adminChallenges-vi4taK7j.js",
+    "file": "assets/js/adminChallenges-BuCFSLAM.js",
     "name": "js/adminChallenges",
     "src": "assets/js/adminChallenges.js",
     "isEntry": true,
     "imports": [
-      "assets/js/main.js",
-      "_jquery-D360CzOP.js"
+      "_jquery-DDmc7zOD.js",
+      "_CTFd-CjgKpyhN.js",
+      "_json-Cno3uTaJ.js",
+      "_userTagInput-B9q_ZI9b.js"
     ]
   },
   "assets/js/config.js": {
-    "file": "assets/js/config-DnEswV0w.js",
+    "file": "assets/js/config-BOJuSl8F.js",
     "name": "js/config",
     "src": "assets/js/config.js",
     "isEntry": true,
     "imports": [
-      "_jquery-D360CzOP.js"
+      "_jquery-DDmc7zOD.js"
     ]
   },
   "assets/js/main.js": {
-    "file": "assets/js/main-BnGhDIHI.js",
+    "file": "assets/js/main-a0fUhXEg.js",
     "name": "js/main",
     "src": "assets/js/main.js",
     "isEntry": true,
     "imports": [
-      "_jquery-D360CzOP.js"
+      "_CTFd-CjgKpyhN.js",
+      "_jquery-DDmc7zOD.js",
+      "_json-Cno3uTaJ.js"
     ]
   },
   "assets/js/userChallenge.js": {
-    "file": "assets/js/userChallenge-BmUXdJKE.js",
+    "file": "assets/js/userChallenge-9wL9fC-s.js",
     "name": "js/userChallenge",
     "src": "assets/js/userChallenge.js",
     "isEntry": true,
     "imports": [
+      "_CTFd-CjgKpyhN.js",
+      "_RatingsViewer-_Lm-3oMX.js",
+      "_jquery-DDmc7zOD.js",
       "assets/js/main.js",
-      "_HintEditForm-CjvcUQOI.js",
-      "_jquery-D360CzOP.js",
-      "_TopicsList-B3q4XnI1.js",
-      "_RatingsViewer-BuRNTrOo.js"
+      "_json-Cno3uTaJ.js"
+    ],
+    "css": [
+      "assets/userChallenge-Bb4uI3SZ.css"
     ]
   },
   "assets/js/userChallengeRead.js": {
-    "file": "assets/js/userChallengeRead-Be2yHANI.js",
+    "file": "assets/js/userChallengeRead-Cc50byc-.js",
     "name": "js/userChallengeRead",
     "src": "assets/js/userChallengeRead.js",
     "isEntry": true,
     "imports": [
+      "_CTFd-CjgKpyhN.js",
+      "_RatingsViewer-_Lm-3oMX.js",
+      "_jquery-DDmc7zOD.js",
       "assets/js/main.js",
-      "_HintEditForm-CjvcUQOI.js",
-      "_jquery-D360CzOP.js",
-      "_RatingsViewer-BuRNTrOo.js"
+      "_json-Cno3uTaJ.js"
     ],
     "css": [
       "assets/userChallengeRead-vlYTJC7x.css"

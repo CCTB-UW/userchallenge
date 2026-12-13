@@ -1,0 +1,9 @@
+{# Added to the admin challenge detail page (admin.challenges_detail) via LuaUtils.extend_page #}
+
+{% macro authors_button(challenge_id, users) -%}
+<a class="manage-authors-challenge" id="challenge-authors-button"
+   data-challenge-id="{{ challenge_id }}" data-users='{{ users|tojson }}'>
+	<i class="btn-fa fas fa-user-edit fa-2x px-2" data-toggle="tooltip" data-placement="top"
+	   title="Manage Challenge Authors"></i>
+</a>
+{%- endmacro %}

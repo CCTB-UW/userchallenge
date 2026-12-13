@@ -33,8 +33,12 @@ class UserFiles(db.Model):
             self.user_id = user
             self.file_id = file
         
-def add_User_Link(challenge_id):
-    userchallenge = UserChallenges(get_current_user().id,challenge_id,datetime.datetime.utcnow())
+def add_User_Link(challenge_id, user_id=None):
+    if user_id is None:
+        user_id = get_current_user().id
+    if UserChallenges.query.filter_by(challenge=challenge_id, user=user_id).first():
+        return
+    userchallenge = UserChallenges(user_id,challenge_id,datetime.datetime.utcnow())
     db.session.add(userchallenge)
     db.session.commit()
 
@@ -241,19 +245,24 @@ def getChallengeInfos(challenge_ids):
     _ensure_userchallenge_columns()
     links = (
         db.session.query(
-            UserChallenges.challenge, Users.name, UserChallenges.date, UserChallenges.changed
+            UserChallenges.challenge,
+            Users.id,
+            Users.name,
+            UserChallenges.date,
+            UserChallenges.changed,
         )
         .outerjoin(Users, Users.id == UserChallenges.user)
         .filter(UserChallenges.challenge.in_(list(challenge_ids)))
         .all()
     )
     found = {}
-    for challenge_id, name, date, changed in links:
+    for challenge_id, user_id, name, date, changed in links:
         info = found.setdefault(
-            challenge_id, {"authors": set(), "dates": [], "changes": []}
+            challenge_id, {"authors": set(), "users": {}, "dates": [], "changes": []}
         )
         if name is not None:
             info["authors"].add(name)
+            info["users"][user_id] = name
         if date is not None:
             info["dates"].append(date)
         if changed is not None:
@@ -263,11 +272,16 @@ def getChallengeInfos(challenge_ids):
     for challenge_id in challenge_ids:
         info = found.get(challenge_id)
         authors = sorted(info["authors"]) if info else []
+        users = info["users"] if info else {}
         dates = info["dates"] if info else []
         changes = info["changes"] if info else []
         creation = min(dates) if dates else "no date saved"
         infos[challenge_id] = {
             "author": ", ".join(authors) if authors else "system-created",
+            "users": [
+                {"id": uid, "name": name}
+                for uid, name in sorted(users.items(), key=lambda u: u[1])
+            ],
             "creation": creation,
             "lastChanged": max(changes) if changes else creation,
         }
